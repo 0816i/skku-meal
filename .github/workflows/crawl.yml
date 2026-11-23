@@ -1,0 +1,40 @@
+name: Fetch SKKU Cafeteria Meals
+
+on:
+  schedule:
+    # 매일 아침 06:00 KST (한국 표준시 = UTC+9 이므로 21:00 UTC)
+    - cron: '0 21 * * *'
+  workflow_dispatch: # GitHub 웹 UI에서 수동으로 즉시 실행 가능
+
+permissions:
+  contents: write
+
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 체크아웃
+        uses: actions/checkout@v4
+
+      - name: 파이썬 설정
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 학식 정보 크롤링 실행
+        run: |
+          python scripts/crawl.py
+
+      - name: 변경사항 커밋 및 푸시
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add data/meals.json
+          
+          # 변경사항이 있는 경우에만 커밋
+          if git diff --staged --quiet; then
+            echo "식단 데이터 변경사항 없음"
+          else
+            git commit -m "chore(data): 학식 데이터 업데이트 [$(date '+%Y-%m-%d %H:%M:%S')]"
+            git push
+          fi
