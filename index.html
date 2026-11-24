@@ -6,9 +6,9 @@
   <title>성균관대학교 학식 알리미 | SKKU Meal</title>
   
   <!-- SEO & Open Graph -->
-  <meta name="description" content="성균관대학교 인사캠(명륜), 자과캠(율전) 실시간 학식 정보" />
+  <meta name="description" content="성균관대학교 인사캠(명륜), 자과캠(율전) 실시간 학식 및 가격 정보" />
   <meta property="og:title" content="성균관대학교 학식 알리미" />
-  <meta property="og:description" content="명륜·율전 캠퍼스 학생식당 이번 주 메뉴 한눈에 보기" />
+  <meta property="og:description" content="명륜·율전 캠퍼스 학생식당 이번 주 메뉴 및 가격 한눈에 보기" />
   <meta property="og:type" content="website" />
 
   <!-- Tailwind CSS CDN -->
@@ -62,7 +62,7 @@
             SKKU 학식 알리미
             <span class="text-[10px] font-semibold bg-emerald-700/60 text-emerald-200 px-1.5 py-0.5 rounded-full uppercase tracking-wider">Live</span>
           </h1>
-          <p class="text-[11px] sm:text-xs text-emerald-100/80 font-normal">성균관대학교 학생식당 메뉴</p>
+          <p class="text-[11px] sm:text-xs text-emerald-100/80 font-normal">성균관대학교 학생식당 메뉴 &amp; 가격</p>
         </div>
       </div>
 
@@ -111,7 +111,7 @@
             type="text"
             id="search-input"
             oninput="handleSearch(this.value)"
-            placeholder="메뉴 검색 (예: 돈가스, 찌개, 덮밥, 라면...)"
+            placeholder="메뉴 검색 (예: 돈가스, 찌개, 덮밥, 6000...)"
             class="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-100 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-skku-light focus:bg-white transition-all"
           />
         </div>
@@ -176,7 +176,6 @@
         const allDates = extractAllDates(appData);
         if (allDates.length > 0) {
           const todayStr = getTodayDateString();
-          // If today exists in list, select today, else select the first date
           currentDate = allDates.includes(todayStr) ? todayStr : allDates[0];
           renderDateSelector(allDates);
         }
@@ -218,7 +217,6 @@
       const todayStr = getTodayDateString();
 
       dates.forEach(dateStr => {
-        // Find day of week from first restaurant having this date
         let dow = '';
         for (const r of appData.restaurants) {
           if (r.meals[dateStr]?.day_of_week) {
@@ -293,6 +291,24 @@
       renderMeals();
     }
 
+    function formatMenuContent(menuText, query) {
+      if (!menuText) return '';
+      if (query) {
+        return highlightSearch(menuText, query);
+      }
+      // Highlight inline prices like (5.5), 5000, 6,000, 11,000원
+      return menuText.replace(
+        /(\(\d+\.\d+\)|\b\d{1,2},\d{3}원?|\b\d{4,5}원)/g,
+        '<span class="font-semibold text-skku-light bg-emerald-50 px-1 py-0.5 rounded text-[11px] border border-emerald-100/80">$1</span>'
+      );
+    }
+
+    function highlightSearch(text, query) {
+      if (!query || !text) return text;
+      const regex = new RegExp(`(${query})`, 'gi');
+      return text.replace(regex, '<mark class="bg-amber-200 text-slate-900 rounded-sm px-0.5">$1</mark>');
+    }
+
     function renderMeals() {
       if (!appData) return;
 
@@ -302,7 +318,6 @@
       const campusFull = currentCampus === '인사캠' ? '인문사회과학캠퍼스 (명륜)' : '자연과학캠퍼스 (율전)';
       viewTitle.textContent = `${campusFull} • ${currentDate || ''} 식단`;
 
-      // Filter restaurants by campus
       const targetRestaurants = appData.restaurants.filter(r => r.campus === currentCampus);
 
       if (targetRestaurants.length === 0) {
@@ -320,18 +335,13 @@
       targetRestaurants.forEach(restaurant => {
         const dayData = restaurant.meals[currentDate];
         const mealTypes = dayData ? dayData.meal_types : {};
-
-        // Categories to display based on filter
         const targetCodes = currentMealFilter === 'ALL' ? ['B', 'L', 'D'] : [currentMealFilter];
-
-        // Gather all corners matching search
         const renderedSections = [];
 
         targetCodes.forEach(code => {
           const meal = mealTypes[code];
           if (!meal || !meal.corners || meal.corners.length === 0) return;
 
-          // Filter by search query if any
           const filteredCorners = meal.corners.filter(c => {
             if (!searchQuery) return true;
             return c.corner.toLowerCase().includes(searchQuery) ||
@@ -348,7 +358,6 @@
           }
         });
 
-        // Skip restaurant card if searching and nothing matched
         if (searchQuery && renderedSections.length === 0) {
           return;
         }
@@ -397,9 +406,13 @@
                           <div class="bg-slate-50/80 rounded-xl p-3 border border-slate-100 hover:bg-slate-50 transition">
                             <div class="flex items-center justify-between mb-1.5 pb-1 border-b border-slate-200/50">
                               <span class="text-xs font-bold text-slate-800">${corner.corner}</span>
-                              ${corner.price ? `<span class="text-[11px] font-semibold text-skku-light bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-100">${corner.price}</span>` : ''}
+                              ${corner.price ? `
+                                <span class="text-[11px] font-bold text-skku-light bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 shadow-xs">
+                                  ${corner.price}
+                                </span>
+                              ` : ''}
                             </div>
-                            <div class="text-xs text-slate-700 leading-relaxed whitespace-pre-line font-normal">${highlightSearch(corner.menu, searchQuery)}</div>
+                            <div class="text-xs text-slate-700 leading-relaxed whitespace-pre-line font-normal">${formatMenuContent(corner.menu, searchQuery)}</div>
                           </div>
                         `).join('')}
                       </div>
@@ -429,12 +442,6 @@
 
       container.innerHTML = html;
       lucide.createIcons();
-    }
-
-    function highlightSearch(text, query) {
-      if (!query || !text) return text;
-      const regex = new RegExp(`(${query})`, 'gi');
-      return text.replace(regex, '<mark class="bg-amber-200 text-slate-900 rounded-sm px-0.5">$1</mark>');
     }
 
     // Run on startup

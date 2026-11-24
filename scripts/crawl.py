@@ -108,6 +108,25 @@ def clean_text(text: str) -> str:
     lines = [l for l in lines if l]
     return "\n".join(lines)
 
+def format_price(raw_price: str) -> str:
+    if not raw_price:
+        return ""
+    raw_price = re.sub(r'^가격\s*:\s*', '', raw_price).strip()
+    # Digits only e.g. "6000" -> "6,000원"
+    digits = re.sub(r'[^0-9]', '', raw_price)
+    if digits and (raw_price == digits or raw_price == f"{digits}원"):
+        return f"{int(digits):,}원"
+    return raw_price
+
+def format_calories(raw_cal: str) -> str:
+    if not raw_cal:
+        return ""
+    raw_cal = re.sub(r'^칼로리\s*:\s*', '', raw_cal).strip()
+    digits = re.sub(r'[^0-9]', '', raw_cal)
+    if digits and raw_cal == digits:
+        return f"{digits} kcal"
+    return raw_cal
+
 def fetch_menu_html(restaurant: dict, category_code: str) -> str:
     url = f"https://www.skku.edu/skku/campus/support/{restaurant['campus_code']}.do"
     params = {
@@ -165,22 +184,36 @@ def parse_weekly_html(html_text: str) -> dict:
         )
 
         for cont in conts:
+            # 코너명
             h6_m = re.search(r'<h6>(.*?)</h6>', cont, re.DOTALL)
             if not h6_m:
                 continue
             corner_name = re.sub(r'<span>.*?</span>', '', h6_m.group(1), flags=re.DOTALL)
             corner_name = clean_text(corner_name)
 
+            # 메뉴 텍스트 (li[0] 내부의 pre)
             pre_m = re.search(r'<pre>(.*?)</pre>', cont, re.DOTALL)
             menu_text = clean_text(pre_m.group(1)) if pre_m else ""
 
-            price_m = re.search(r'가격\s*:\s*([^<\n]+)', cont)
-            price = clean_text(price_m.group(1)) if price_m else ""
+            # 학교 복지포털 주간 식단표 구조:
+            # li[0]: 메뉴 (<pre>)
+            # li[1]: 가격 (예: 6000, 7500, 5000 또는 공란)
+            # li[2]: 칼로리 (예: 850 또는 공란)
+            lis = re.findall(r'<li>(.*?)</li>', cont, re.DOTALL)
+            
+            raw_price = clean_text(lis[1]) if len(lis) > 1 else ""
+            price = format_price(raw_price)
 
-            cal_m = re.search(r'칼로리\s*:\s*([^<\n]+)', cont)
-            calories = clean_text(cal_m.group(1)) if cal_m else ""
+            raw_cal = clean_text(lis[2]) if len(lis) > 2 else ""
+            calories = format_calories(raw_cal)
 
-            # 의미 있는 메뉴 내용이 있을 때만 추가
+            # 만약 li[1]이 비어있지만 메뉴 텍스트에 전체 단일 가격 패턴이 있는 경우 추출 시도
+            if not price and menu_text:
+                # 예: "천원의아침밥" -> 1,000원
+                if "천원의아침밥" in corner_name or "천원의아침밥" in menu_text:
+                    price = "1,000원"
+
+            # 의미 있는 내용이 있을 때만 추가
             if menu_text or price:
                 corners.append({
                     "corner": corner_name,
