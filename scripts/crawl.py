@@ -145,6 +145,28 @@ def fetch_menu_html(restaurant: dict, category_code: str) -> str:
         print(f"  [경고] {restaurant['name']} ({category_code}) 요청 실패: {e}")
         return ""
 
+def extract_div_blocks(html_text: str, class_name: str) -> list[str]:
+    """Extract inner HTML of all <div> elements matching class_name by tracking tag depth."""
+    blocks = []
+    start_pattern = re.compile(
+        rf'<div\b[^>]*\bclass=["\'][^"\']*\b{re.escape(class_name)}\b[^"\']*["\'][^>]*>'
+    )
+    tag_pattern = re.compile(r'<(/?)div\b[^>]*>')
+
+    for start_m in start_pattern.finditer(html_text):
+        content_start = start_m.end()
+        depth = 1
+        for tag_m in tag_pattern.finditer(html_text, content_start):
+            if tag_m.group(1) == '/':
+                depth -= 1
+                if depth == 0:
+                    blocks.append(html_text[content_start:tag_m.start()])
+                    break
+            else:
+                depth += 1
+
+    return blocks
+
 def parse_weekly_html(html_text: str) -> dict:
     if not html_text:
         return {}
@@ -155,11 +177,7 @@ def parse_weekly_html(html_text: str) -> dict:
         year = int(range_match.group(1))
 
     days_data = {}
-    wraps = re.findall(
-        r'<div class="weeListWrap">(.*?)</div>\s*(?=<div class="weeListWrap">|</div>\s*</div>\s*</div>|$)',
-        html_text,
-        re.DOTALL
-    )
+    wraps = extract_div_blocks(html_text, "weeListWrap")
 
     for wrap in wraps:
         tit_m = re.search(r'<div class="weeListTit">(.*?)</div>', wrap, re.DOTALL)
@@ -177,11 +195,7 @@ def parse_weekly_html(html_text: str) -> dict:
             day_name = ""
 
         corners = []
-        conts = re.findall(
-            r'<div class="weeListCont">(.*?)</div>\s*(?=<div class="weeListCont">|$)',
-            wrap,
-            re.DOTALL
-        )
+        conts = extract_div_blocks(wrap, "weeListCont")
 
         for cont in conts:
             # 코너명
